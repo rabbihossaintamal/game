@@ -1,0 +1,453 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Connect Four AI — CSE 4383</title>
+<style>
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  body {
+    margin: 0; padding: 16px 14px 28px; min-height: 100vh;
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    color: #eef2ff;
+    background:
+      radial-gradient(800px 450px at 15% -10%, rgba(59,130,246,.45), transparent 60%),
+      radial-gradient(700px 450px at 110% 10%, rgba(168,85,247,.32), transparent 60%),
+      linear-gradient(160deg, #0b1026, #111a3d 55%, #0b1026);
+  }
+  .wrap { max-width: 500px; margin: 0 auto; }
+  .top { text-align: center; margin-bottom: 16px; }
+  .top small { display: block; color: #93c5fd; font-size: 11px; font-weight: 700;
+    letter-spacing: .22em; text-transform: uppercase; margin-bottom: 6px; }
+  h1 { text-align: center; margin: 0; font-size: 34px; letter-spacing: .01em;
+    background: linear-gradient(90deg,#fca5a5,#fde68a 45%,#93c5fd);
+    -webkit-background-clip: text; background-clip: text; color: transparent; }
+  .row { display: flex; gap: 8px; margin-bottom: 10px; }
+  .pill, .hcard {
+    flex: 1; padding: 12px 6px; border-radius: 14px; cursor: pointer; text-align: center;
+    border: 1px solid rgba(255,255,255,.18); background: rgba(255,255,255,.06);
+    color: #e0e7ff; font-size: 16px; font-weight: 800; transition: .15s;
+  }
+  .pill.active, .hcard.active {
+    background: linear-gradient(135deg,#2563eb,#7c3aed); border-color: transparent; color: #fff;
+    box-shadow: 0 8px 22px rgba(59,130,246,.45);
+  }
+  .board-card { padding: 14px; border-radius: 24px;
+    background: rgba(255,255,255,.05); border: 1px solid rgba(255,255,255,.12);
+    box-shadow: 0 24px 50px rgba(0,0,0,.4); backdrop-filter: blur(10px); }
+  #arrows { display: grid; grid-template-columns: repeat(7,1fr); gap: 7px;
+    padding: 0 12px; margin-bottom: 6px; }
+  #arrows span { text-align: center; font-size: 17px; line-height: 1;
+    color: transparent; transition: .2s; }
+  #arrows span.human { color: #f87171; transform: translateY(2px); }
+  #arrows span.ai { color: #facc15; animation: bounce .55s ease-in-out 3; }
+  @keyframes bounce { 0%,100% { transform: translateY(0); } 50% { transform: translateY(5px); } }
+  #board {
+    display: grid; grid-template-columns: repeat(7,1fr); gap: 7px;
+    padding: 12px; border-radius: 20px; margin-top: 0;
+    background: linear-gradient(165deg,#2563eb,#1e40af 60%,#172554);
+    border: 1px solid rgba(147,197,253,.5);
+    box-shadow: inset 0 2px 0 rgba(255,255,255,.35), 0 22px 44px rgba(0,0,0,.45);
+  }
+  .cell { aspect-ratio: 1; border-radius: 50%; cursor: pointer; position: relative;
+    background: radial-gradient(circle at 50% 42%, #1e293b, #0b1026 75%);
+    box-shadow: inset 0 5px 10px rgba(0,0,0,.75); }
+  .cell.col-hover { outline: 2px solid rgba(253,224,71,.8); outline-offset: -2px; }
+  .disc { position: absolute; inset: 4%; border-radius: 50%;
+    box-shadow: inset -4px -6px 10px rgba(0,0,0,.35), inset 4px 6px 10px rgba(255,255,255,.35);
+    animation: drop .38s cubic-bezier(.3,1.4,.5,1); }
+  .disc.red { background: radial-gradient(circle at 32% 28%, #fecaca, #ef4444 52%, #7f1d1d); }
+  .disc.yellow { background: radial-gradient(circle at 32% 28%, #fef9c3, #facc15 52%, #854d0e); }
+  .cell.win .disc { outline: 3px solid #4ade80; outline-offset: 1px; }
+  .cell.last .disc { outline: 3px solid rgba(255,255,255,.95); outline-offset: 1px;
+    box-shadow: 0 0 0 5px rgba(250,204,21,.35), 0 0 18px rgba(250,204,21,.65); }
+  .cell.ai-col { box-shadow: inset 0 5px 10px rgba(0,0,0,.75), 0 0 0 2px rgba(250,204,21,.55); }
+  .thinking::after { content: ""; animation: dots 1s steps(4) infinite; }
+  @keyframes dots { 0% { content: ""; } 25% { content: "."; }
+    50% { content: ".."; } 75% { content: "..."; } }
+  @keyframes drop { from { transform: translateY(var(--drop,-320%)); } to { transform: translateY(0); } }
+  #status { text-align: center; font-size: 20px; font-weight: 900; margin: 16px 0 2px; min-height: 28px; }
+  #status.win { color: #4ade80; } #status.lose { color: #fca5a5; } #status.draw { color: #fde68a; }
+  .meta, .saved-note { text-align: center; color: #a5b4fc; font-size: 13px; min-height: 18px; margin: 0; }
+  .saved-note { color: #86efac; }
+  .score { display: flex; gap: 8px; margin: 14px 0 10px; }
+  .score div { flex: 1; text-align: center; padding: 10px 4px; border-radius: 14px;
+    background: rgba(255,255,255,.06); border: 1px solid rgba(255,255,255,.12); }
+  .score b { display: block; font-size: 12px; color: #93c5fd; letter-spacing: .08em; }
+  .score span { font-size: 17px; font-weight: 900; }
+  .score small { display: block; color: #94a3b8; font-size: 11px; }
+  .btn { flex: 1; padding: 14px 8px; border: 0; border-radius: 14px; cursor: pointer;
+    font-size: 15px; font-weight: 900; color: #fff;
+    background: linear-gradient(135deg,#2563eb,#7c3aed);
+    box-shadow: 0 10px 24px rgba(59,130,246,.4); }
+  .btn.secondary { background: rgba(255,255,255,.1); border: 1px solid rgba(255,255,255,.2);
+    box-shadow: none; color: #e0e7ff; }
+  .confetti { position: fixed; top: -12px; width: 9px; height: 14px; z-index: 50;
+    pointer-events: none; animation: fall 2.4s ease-in forwards; }
+  @keyframes fall { to { transform: translateY(105vh) rotate(720deg); opacity: .2; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="row" id="heuristics"></div>
+  <div class="board-card">
+    <div id="arrows"></div>
+    <div id="board"></div>
+  </div>
+  <div id="status">Your turn</div>
+  <p class="meta" id="meta"></p>
+  <p class="saved-note" id="savedNote"></p>
+  <div class="score" id="score"></div>
+  <div class="row">
+    <button class="btn" id="newGame">New Game</button>
+    <button class="btn secondary" id="copyBtn">Copy Result</button>
+    <button class="btn secondary" id="csvBtn">CSV</button>
+  </div>
+</div>
+
+<script>
+// ---- Game logic: same heuristics and depth-4 minimax as main.py (Python) ----
+const ROWS = 6, COLS = 7, EMPTY = 0, WIN_SCORE = 100000;
+const CENTER_ORDER = [3, 2, 4, 1, 5, 0, 6];
+const POSITION_WEIGHTS = [
+  [3,4,5,7,5,4,3],[4,6,8,10,8,6,4],[5,8,11,13,11,8,5],
+  [5,8,11,13,11,8,5],[4,6,8,10,8,6,4],[3,4,5,7,5,4,3]];
+const WINDOWS = [];
+for (let r=0;r<ROWS;r++) for (let c=0;c<COLS-3;c++) WINDOWS.push([[r,c],[r,c+1],[r,c+2],[r,c+3]]);
+for (let r=0;r<ROWS-3;r++) for (let c=0;c<COLS;c++) WINDOWS.push([[r,c],[r+1,c],[r+2,c],[r+3,c]]);
+for (let r=0;r<ROWS-3;r++) for (let c=0;c<COLS-3;c++) WINDOWS.push([[r,c],[r+1,c+1],[r+2,c+2],[r+3,c+3]]);
+for (let r=3;r<ROWS;r++) for (let c=0;c<COLS-3;c++) WINDOWS.push([[r,c],[r-1,c+1],[r-2,c+2],[r-3,c+3]]);
+
+const newBoard = () => Array.from({length: ROWS}, () => Array(COLS).fill(EMPTY));
+const copyBoard = b => b.map(row => row.slice());
+const validColumns = b => [...Array(COLS).keys()].filter(c => b[0][c] === EMPTY);
+function drop(b, col, piece) {
+  for (let r = ROWS - 1; r >= 0; r--) if (b[r][col] === EMPTY) { b[r][col] = piece; return r; }
+  return -1;
+}
+function isWinFrom(b, row, col, piece) {
+  for (const [dr, dc] of [[0,1],[1,0],[1,1],[1,-1]]) {
+    let count = 1;
+    for (const sign of [1, -1]) {
+      let r = row + sign*dr, c = col + sign*dc;
+      while (r >= 0 && r < ROWS && c >= 0 && c < COLS && b[r][c] === piece) {
+        count++; r += sign*dr; c += sign*dc;
+      }
+    }
+    if (count >= 4) return true;
+  }
+  return false;
+}
+function winningCells(b, piece) {
+  for (const win of WINDOWS)
+    if (win.every(([r,c]) => b[r][c] === piece)) return win;
+  return [];
+}
+function positionalScore(b, player) {
+  let s = 0;
+  for (let r=0;r<ROWS;r++) for (let c=0;c<COLS;c++) {
+    if (b[r][c] === player) s += POSITION_WEIGHTS[r][c];
+    else if (b[r][c] === 3-player) s -= POSITION_WEIGHTS[r][c];
+  }
+  return s;
+}
+function windowScore(b, player, w) {
+  let s = 0;
+  for (const win of WINDOWS) {
+    let own = 0, other = 0;
+    for (const [r,c] of win) {
+      if (b[r][c] === player) own++;
+      else if (b[r][c] === 3-player) other++;
+    }
+    if (own && other) continue;
+    s += w[own + "," + other] || 0;
+  }
+  return s;
+}
+function immediateWinningColumns(b, piece) {
+  return validColumns(b).filter(col => {
+    const t = copyBoard(b); const row = drop(t, col, piece);
+    return isWinFrom(t, row, col, piece);
+  });
+}
+const HEURISTICS = {
+  1: { name: "Centre Control", short: "H1 Centre", desc: "Centre position value only",
+       aiWinRate: "34.0%", fn: (b,p) => positionalScore(b,p) },
+  2: { name: "Line Potential", short: "H2 Line Potential", desc: "Points for building lines of 4",
+       aiWinRate: "45.3% · strongest", fn: (b,p) => {
+        let center = 0;
+        for (let r=0;r<ROWS;r++) {
+          if (b[r][3] === p) center += 6;
+          else if (b[r][3] === 3-p) center -= 6;
+        }
+        return windowScore(b,p,{"3,0":60,"2,0":12,"1,0":2,"0,3":-70,"0,2":-12,"0,1":-2}) + center;
+      }},
+  3: { name: "Defensive Blocking", short: "H3 Defensive", desc: "Blocks your threats first",
+       aiWinRate: "21.3% · most draws", fn: (b,p) =>
+        windowScore(b,p,{"3,0":40,"2,0":8,"1,0":1,"0,3":-220,"0,2":-30,"0,1":-2})
+        + Math.floor(positionalScore(b,p)/4) },
+  4: { name: "Combined + Threats", short: "H4 Combined", desc: "Lines + centre + double threats",
+       aiWinRate: "38.0%", fn: (b,p) => {
+        let s = windowScore(b,p,{"3,0":80,"2,0":15,"1,0":2,"0,3":-110,"0,2":-18,"0,1":-2})
+              + positionalScore(b,p);
+        const own = immediateWinningColumns(b,p).length;
+        const opp = immediateWinningColumns(b,3-p).length;
+        s += 150*own - 180*opp;
+        if (own >= 2) s += 300;
+        if (opp >= 2) s -= 300;
+        return s;
+      }},
+};
+function minimax(b, depth, alpha, beta, maximizing, aiPiece, heuristicFn) {
+  const opp = 3 - aiPiece;
+  const columns = CENTER_ORDER.filter(c => b[0][c] === EMPTY);
+  if (!columns.length) return 0;
+  if (depth === 0) return heuristicFn(b, aiPiece);
+  if (maximizing) {
+    let best = -Infinity;
+    for (const col of columns) {
+      const child = copyBoard(b); const row = drop(child, col, aiPiece);
+      const score = isWinFrom(child, row, col, aiPiece)
+        ? WIN_SCORE + depth
+        : minimax(child, depth-1, alpha, beta, false, aiPiece, heuristicFn);
+      best = Math.max(best, score); alpha = Math.max(alpha, best);
+      if (alpha >= beta) break;
+    }
+    return best;
+  }
+  let best = Infinity;
+  for (const col of columns) {
+    const child = copyBoard(b); const row = drop(child, col, opp);
+    const score = isWinFrom(child, row, col, opp)
+      ? -WIN_SCORE - depth
+      : minimax(child, depth-1, alpha, beta, true, aiPiece, heuristicFn);
+    best = Math.min(best, score); beta = Math.min(beta, best);
+    if (alpha >= beta) break;
+  }
+  return best;
+}
+function chooseMove(b, piece, heuristicId, depth = 4) {
+  const fn = HEURISTICS[heuristicId].fn;
+  let bestScore = -Infinity, bestCols = [];
+  for (const col of CENTER_ORDER.filter(c => b[0][c] === EMPTY)) {
+    const child = copyBoard(b); const row = drop(child, col, piece);
+    const score = isWinFrom(child, row, col, piece)
+      ? WIN_SCORE + depth
+      : minimax(child, depth-1, -Infinity, Infinity, false, piece, fn);
+    if (score > bestScore) { bestScore = score; bestCols = [col]; }
+    else if (score === bestScore) bestCols.push(col);
+  }
+  return bestCols[Math.floor(Math.random() * bestCols.length)];
+}
+
+// ---- Saved results ----
+const PLAYERS = [{ id: "human", name: "Human", sub: "" }];
+const STORE_KEY = "c4_human_vs_ai_results_v2";
+function loadRecords() {
+  try { return JSON.parse(localStorage.getItem(STORE_KEY) || "[]"); }
+  catch { return []; }
+}
+function saveRecords(records) {
+  localStorage.setItem(STORE_KEY, JSON.stringify(records));
+}
+function summarize(records, playerId) {
+  const rows = {};
+  for (const id of [1,2,3,4]) rows[id] = { games:0, win:0, lose:0, draw:0 };
+  for (const r of records) {
+    if (playerId && r.player !== playerId) continue;
+    const row = rows[r.heuristic];
+    if (!row) continue;
+    row.games++; row[r.result]++;
+  }
+  return rows;
+}
+function resultText(records) {
+  const lines = ["Human vs AI Results — CSE 4383 Connect Four (Minimax depth 4)", ""];
+  const rows = summarize(records, null);
+  for (const id of [1,2,3,4]) {
+    const r = rows[id];
+    lines.push(`${HEURISTICS[id].short}: Games ${r.games}, Human wins ${r.win}, AI wins ${r.lose}, Draws ${r.draw}`);
+  }
+  return lines.join("\n");
+}
+
+// ---- UI ----
+if (typeof document !== "undefined") {
+  let board = newBoard(), heuristicId = 2, playerId = "human", lastMove = null, aiColumn = -1;
+  let gameOver = false, busy = false, moves = 0, startedAt = null, soundOn = true;
+  let records = loadRecords();
+  const $ = id => document.getElementById(id);
+  const boardEl = $("board"), statusEl = $("status"), metaEl = $("meta");
+
+  // Heuristic cards
+  for (const id of [1,2,3,4]) {
+    const h = HEURISTICS[id];
+    const btn = document.createElement("button");
+    btn.className = "hcard"; btn.dataset.id = id;
+btn.textContent = "H" + id;
+    btn.onclick = () => { heuristicId = id; reset(); };
+    $("heuristics").appendChild(btn);
+  }
+  const arrows = [];
+  for (let c = 0; c < COLS; c++) {
+    const s = document.createElement("span");
+    s.textContent = "▼";
+    $("arrows").appendChild(s);
+    arrows.push(s);
+  }
+  function showArrow(col, who) {
+    arrows.forEach((s, i) => s.className = i === col ? who : "");
+  }
+  // Board cells
+  const cells = [];
+  for (let r = 0; r < ROWS; r++) for (let c = 0; c < COLS; c++) {
+    const cell = document.createElement("div");
+    cell.className = "cell";
+    cell.onclick = () => humanMove(c);
+    cell.onmouseenter = () => highlightColumn(c, true);
+    cell.onmouseleave = () => highlightColumn(c, false);
+    boardEl.appendChild(cell);
+    cells.push(cell);
+  }
+  function highlightColumn(col, on) {}
+  function render(winPiece = 0) {
+    const win = winPiece ? winningCells(board, winPiece) : [];
+    const winSet = new Set(win.map(([r,c]) => r*COLS + c));
+    for (let r = 0; r < ROWS; r++) for (let c = 0; c < COLS; c++) {
+      const cell = cells[r*COLS + c];
+      const v = board[r][c];
+      cell.classList.toggle("win", winSet.has(r*COLS + c));
+      cell.classList.toggle("last", !!lastMove && lastMove[0] === r && lastMove[1] === c);
+      cell.classList.toggle("ai-col", c === aiColumn);
+      const existing = cell.firstChild;
+      if (v === EMPTY) { cell.innerHTML = ""; continue; }
+      const cls = "disc " + (v === 1 ? "red" : "yellow");
+      if (!existing || existing.className !== cls) {
+        cell.innerHTML = "";
+        const disc = document.createElement("div");
+        disc.className = cls;
+        disc.style.setProperty("--drop", `-${(r + 1) * 115}%`);
+        cell.appendChild(disc);
+      }
+    }
+    for (const btn of $("heuristics").children)
+      btn.classList.toggle("active", Number(btn.dataset.id) === heuristicId);
+renderScores();
+  }
+  function renderScores() {
+    const rows = summarize(records, null);
+    $("score").innerHTML = [1,2,3,4].map(id => {
+      const r = rows[id];
+      return `<div><b>H${id}</b><span>${r.win} - ${r.lose}</span>` +
+             `<small>${r.games} games${r.draw ? " · " + r.draw + " draw" : ""}</small></div>`;
+    }).join("");
+  }
+  // Sound (small beeps, no audio file needed)
+  let audioCtx = null;
+  function beep(freq, dur = 0.09, delay = 0) {
+    if (!soundOn) return;
+    try {
+      audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)();
+      const t = audioCtx.currentTime + delay;
+      const osc = audioCtx.createOscillator(), gain = audioCtx.createGain();
+      osc.frequency.value = freq; osc.type = "sine";
+      gain.gain.setValueAtTime(0.12, t);
+      gain.gain.exponentialRampToValueAtTime(0.001, t + dur);
+      osc.connect(gain).connect(audioCtx.destination);
+      osc.start(t); osc.stop(t + dur);
+    } catch {}
+  }
+  function confetti() {
+    const colors = ["#ef4444","#facc15","#3b82f6","#4ade80","#c084fc"];
+    for (let i = 0; i < 46; i++) {
+      const d = document.createElement("div");
+      d.className = "confetti";
+      d.style.left = Math.random() * 100 + "vw";
+      d.style.background = colors[i % colors.length];
+      d.style.animationDelay = (Math.random() * 0.5) + "s";
+      d.style.transform = `rotate(${Math.random() * 360}deg)`;
+      document.body.appendChild(d);
+      setTimeout(() => d.remove(), 3200);
+    }
+  }
+  function finish(result, winPiece = 0) {
+    gameOver = true;
+    const durationSec = startedAt ? Math.round((Date.now() - startedAt) / 1000) : 0;
+    records.push({ date: new Date().toISOString(), player: playerId,
+                   heuristic: heuristicId, result, moves, durationSec });
+    saveRecords(records);
+    render(winPiece);
+    statusEl.className = result === "win" ? "win" : result === "lose" ? "lose" : "draw";
+    statusEl.textContent = result === "win" ? "You win! 🎉"
+      : result === "lose" ? "AI wins" : "Draw";
+    metaEl.textContent = `${moves} moves`;
+    $("savedNote").textContent = "✓ Saved";
+    if (result === "win") { confetti(); [523,659,784].forEach((f,i) => beep(f, .14, i*.12)); }
+    else if (result === "lose") { beep(220, .2); beep(165, .25, .15); }
+    else beep(440, .15);
+  }
+  function humanMove(col) {
+    if (gameOver || busy || board[0][col] !== EMPTY) return;
+    if (!startedAt) startedAt = Date.now();
+    const row = drop(board, col, 1);
+    lastMove = null; aiColumn = -1; showArrow(-1, "");
+    moves++; beep(520);
+    render();
+    if (isWinFrom(board, row, col, 1)) return finish("win", 1);
+    if (!validColumns(board).length) return finish("draw");
+    busy = true;
+    statusEl.className = "";
+    statusEl.innerHTML = '<span class="thinking">AI thinking</span>';
+    metaEl.textContent = "";
+    setTimeout(() => {
+      const aiCol = chooseMove(board, 2, heuristicId, 4);
+      const aiRow = drop(board, aiCol, 2);
+      lastMove = [aiRow, aiCol]; aiColumn = aiCol; showArrow(aiCol, "ai");
+      moves++; busy = false; beep(380);
+      render();
+      if (isWinFrom(board, aiRow, aiCol, 2)) return finish("lose", 2);
+      if (!validColumns(board).length) return finish("draw");
+      statusEl.textContent = "Your turn";
+      metaEl.textContent = `AI played column ${aiCol + 1} ▼`;
+    }, 650);
+  }
+  function reset() {
+    board = newBoard(); gameOver = false; busy = false;
+    lastMove = null; aiColumn = -1; showArrow(-1, "");
+    moves = 0; startedAt = null;
+    statusEl.className = "";
+    statusEl.textContent = "Your turn";
+    metaEl.textContent = "You are red";
+    $("savedNote").textContent = "";
+    render();
+  }
+  $("newGame").onclick = reset;
+  $("copyBtn").onclick = async () => {
+    const text = resultText(records);
+    try {
+      await navigator.clipboard.writeText(text);
+      $("savedNote").textContent = "✓ Copied";
+    } catch {
+      window.prompt("Copy this result:", text);
+    }
+  };
+  $("csvBtn").onclick = () => {
+    const rows = [["date","player","heuristic","result","moves","duration_seconds"]];
+    for (const r of records) {
+      const p = PLAYERS.find(x => x.id === r.player);
+      rows.push([r.date, "Human", HEURISTICS[r.heuristic].short,
+                 r.result === "win" ? "Human win" : r.result === "lose" ? "AI win" : "Draw",
+                 r.moves, r.durationSec]);
+    }
+    const blob = new Blob([rows.map(r => r.join(",")).join("\n")], {type: "text/csv"});
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = "human_vs_ai_results.csv";
+    a.click();
+    URL.revokeObjectURL(a.href);
+  };
+  reset();
+}
+</script>
+</body>
+</html>
